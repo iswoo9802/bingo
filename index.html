@@ -1,0 +1,1353 @@
+<!doctype html>
+<!--
+  방학 이야기 빙고 - 단일 HTML 파일
+
+  사용 전 아래 script 영역의 firebaseConfig 값을
+  Firebase Console > 프로젝트 설정 > 내 앱 > SDK 설정 및 구성 값으로 교체하세요.
+
+  참가자 주소: index.html?event=ai-teacher-bingo
+  교사용 주소: index.html?view=dashboard&event=ai-teacher-bingo
+
+  주의: Firebase Authentication에서 익명 로그인과 Google 로그인을 활성화하고,
+  기존 프로젝트에 포함된 firestore.rules를 Firebase에 배포해야 합니다.
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="Firebase 실시간 연동 교사 네트워킹 빙고" />
+  <title>방학 이야기 빙고</title>
+  <style>
+:root {
+  --blue-50: #eff6ff;
+  --blue-100: #dbeafe;
+  --blue-200: #bfdbfe;
+  --blue-400: #60a5fa;
+  --blue-500: #3b82f6;
+  --blue-600: #2563eb;
+  --blue-700: #1d4ed8;
+  --navy: #172554;
+  --ink: #1e293b;
+  --muted: #64748b;
+  --line: #dbe3ef;
+  --surface: #ffffff;
+  --bg: #f4f7fb;
+  --success: #0f9f6e;
+  --danger: #dc2626;
+  --shadow: 0 18px 45px rgba(30, 64, 175, 0.10);
+}
+
+* { box-sizing: border-box; }
+html { min-width: 320px; background: var(--bg); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 10% 0%, rgba(147, 197, 253, .24), transparent 32rem),
+    radial-gradient(circle at 95% 12%, rgba(196, 181, 253, .18), transparent 28rem),
+    var(--bg);
+  font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+button, input { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+
+.hidden { display: none !important; }
+.app-shell { min-height: 100vh; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 76px;
+  padding: 14px clamp(18px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: rgba(255,255,255,.88);
+  border-bottom: 1px solid rgba(219, 227, 239, .9);
+  backdrop-filter: blur(18px);
+}
+
+.brand-wrap, .top-actions, .hero-row, .dashboard-buttons, .bottom-actions {
+  display: flex;
+  align-items: center;
+}
+.brand-wrap { gap: 12px; }
+.brand-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-weight: 900;
+  font-size: 21px;
+  background: linear-gradient(145deg, var(--blue-500), var(--blue-700));
+  box-shadow: 0 10px 24px rgba(37, 99, 235, .28);
+}
+.brand-wrap h1 { margin: 1px 0 0; font-size: clamp(17px, 2vw, 22px); }
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: .11em;
+  color: var(--blue-600);
+  font-weight: 800;
+}
+.top-actions, .dashboard-buttons, .bottom-actions { gap: 9px; }
+
+main { padding: clamp(22px, 4vw, 46px) clamp(14px, 4vw, 56px) 60px; }
+.center-panel {
+  min-height: calc(100vh - 150px);
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.content-view { width: min(1500px, 100%); margin: 0 auto; }
+
+.intro-card {
+  width: min(560px, 100%);
+  padding: clamp(28px, 6vw, 48px);
+  background: rgba(255,255,255,.96);
+  border: 1px solid rgba(191, 219, 254, .75);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+}
+.intro-card h2 {
+  margin: 18px 0 14px;
+  color: var(--navy);
+  font-size: clamp(29px, 5vw, 43px);
+  line-height: 1.25;
+  letter-spacing: -.04em;
+}
+.dashboard-login-card h2 { font-size: clamp(27px, 4vw, 39px); }
+.status-pill {
+  display: inline-flex;
+  padding: 7px 12px;
+  border-radius: 999px;
+  color: var(--blue-700);
+  background: var(--blue-100);
+  font-size: 13px;
+  font-weight: 800;
+}
+.status-error { color: #991b1b; background: #fee2e2; }
+.muted { color: var(--muted); line-height: 1.7; }
+.privacy-note { margin: 18px 0 0; color: #94a3b8; font-size: 12px; line-height: 1.6; }
+
+.stack-form { display: grid; gap: 14px; margin-top: 28px; text-align: left; }
+.class-select-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.class-select-btn { min-height: 48px; font-size: 15px; }
+.class-select-btn.selected { color: white; background: var(--blue-600); box-shadow: 0 9px 20px rgba(37,99,235,.22); }
+input#event-id-input[readonly] { background: #f1f5f9; color: var(--muted); }
+.stack-form label, .modal-label { display: grid; gap: 7px; }
+.stack-form label span, .modal-label span { font-size: 13px; font-weight: 800; color: #475569; }
+input[type="text"] {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 13px;
+  color: var(--ink);
+  background: #fff;
+  outline: none;
+  transition: .18s ease;
+}
+input[type="text"]:focus {
+  border-color: var(--blue-500);
+  box-shadow: 0 0 0 4px rgba(59,130,246,.13);
+}
+
+.btn {
+  min-height: 42px;
+  padding: 9px 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  font-weight: 800;
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn-primary { color: white; background: var(--blue-600); box-shadow: 0 9px 20px rgba(37,99,235,.22); }
+.btn-primary:hover { background: var(--blue-700); }
+.btn-secondary { color: var(--blue-700); background: var(--blue-100); }
+.btn-secondary:hover { background: var(--blue-200); }
+.btn-ghost { color: #475569; background: #f1f5f9; }
+.btn-danger-ghost { color: var(--danger); background: #fff1f2; }
+.btn-large { min-height: 54px; font-size: 16px; }
+
+.hero-row {
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 22px;
+}
+.hero-row h2 { margin: 5px 0 0; color: var(--navy); font-size: clamp(25px, 3vw, 38px); letter-spacing: -.035em; }
+.hero-row .muted { margin: 7px 0 0; }
+.progress-card {
+  min-width: 320px;
+  padding: 17px 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 28px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(15,23,42,.05);
+}
+.progress-card > div:not(.progress-track) { display: grid; gap: 3px; }
+.progress-label { color: var(--muted); font-size: 12px; font-weight: 700; }
+.progress-card strong { color: var(--navy); font-size: 22px; }
+.progress-track { grid-column: 1 / -1; height: 8px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.progress-bar { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--blue-400), var(--blue-700)); transition: width .25s ease; }
+
+.bingo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.bingo-cell {
+  position: relative;
+  min-height: 164px;
+  padding: 18px 16px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  color: #334155;
+  background: rgba(255,255,255,.95);
+  border: 1px solid #cfe1f8;
+  border-radius: 19px;
+  box-shadow: 0 8px 24px rgba(15,23,42,.045);
+}
+.bingo-cell::after {
+  content: "";
+  position: absolute;
+  inset: auto -40px -65px auto;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(147,197,253,.22);
+}
+.bingo-cell:hover { transform: translateY(-2px); border-color: var(--blue-400); box-shadow: 0 12px 28px rgba(37,99,235,.10); }
+.bingo-cell.complete {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(145deg, #60a5fa, #2563eb 72%);
+  box-shadow: 0 15px 30px rgba(37,99,235,.23);
+}
+.bingo-cell.complete::after { background: rgba(255,255,255,.12); }
+.cell-number {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--blue-700);
+  background: var(--blue-100);
+  font-size: 12px;
+  font-weight: 900;
+}
+.complete .cell-number { color: #fff; background: rgba(255,255,255,.20); }
+.cell-prompt { position: relative; z-index: 1; margin: 0; font-size: clamp(14px, 1.5vw, 17px); line-height: 1.45; font-weight: 800; word-break: keep-all; }
+.cell-answer {
+  position: relative;
+  z-index: 1;
+  min-height: 25px;
+  color: var(--blue-700);
+  font-size: 15px;
+  font-weight: 900;
+}
+.complete .cell-answer { color: #fff; }
+.cell-answer.empty { color: #94a3b8; font-size: 12px; font-weight: 700; }
+.complete .cell-answer.empty { color: rgba(255,255,255,.8); }
+.bottom-actions { justify-content: flex-end; margin-top: 18px; }
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.metric-card {
+  min-height: 118px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 8px 24px rgba(15,23,42,.045);
+}
+.metric-card span { color: var(--muted); font-size: 13px; font-weight: 800; }
+.metric-card strong { color: var(--navy); font-size: clamp(22px, 2.5vw, 32px); letter-spacing: -.04em; }
+
+.dashboard-toolbar {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #475569;
+  background: #eaf3ff;
+  border: 1px solid #cfe1f8;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.dashboard-toolbar p { margin: 0; }
+.live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 5px rgba(15,159,110,.12); }
+.toggle-label { display: flex; align-items: center; gap: 7px; }
+
+.cloud-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cloud-card {
+  min-height: 268px;
+  padding: 17px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 8px 24px rgba(15,23,42,.045);
+  transition: .17s ease;
+}
+.cloud-card:hover { transform: translateY(-2px); border-color: var(--blue-400); box-shadow: 0 13px 30px rgba(37,99,235,.11); }
+.cloud-card-header { display: flex; align-items: flex-start; gap: 10px; }
+.cloud-card-number { flex: 0 0 auto; width: 27px; height: 27px; display: grid; place-items: center; border-radius: 9px; background: var(--blue-100); color: var(--blue-700); font-size: 12px; font-weight: 900; }
+.cloud-card h3 { margin: 1px 0 0; color: #334155; font-size: 15px; line-height: 1.45; word-break: keep-all; }
+.word-cloud {
+  flex: 1;
+  min-height: 135px;
+  padding: 12px 3px 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 9px;
+  overflow: hidden;
+}
+.cloud-word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--blue-700);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  transform: rotate(var(--rotation, 0deg));
+}
+.cloud-word:nth-child(4n+2) { color: #0f766e; }
+.cloud-word:nth-child(4n+3) { color: #7c3aed; }
+.cloud-word:nth-child(4n+4) { color: #c2410c; }
+.cloud-count { opacity: .65; font-size: .48em; }
+.cloud-empty { color: #94a3b8; font-size: 13px; font-weight: 700; text-align: center; line-height: 1.6; }
+.cloud-footer { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; font-weight: 700; }
+
+.modal {
+  width: min(620px, calc(100% - 28px));
+  max-height: calc(100vh - 40px);
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+}
+.modal::backdrop { background: rgba(15,23,42,.55); backdrop-filter: blur(5px); }
+.modal-card {
+  position: relative;
+  padding: clamp(24px, 5vw, 38px);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(15,23,42,.30);
+}
+.modal-card h3 { margin: 6px 36px 10px 0; color: var(--navy); font-size: clamp(22px, 4vw, 29px); line-height: 1.4; word-break: keep-all; }
+.modal-close { position: absolute; top: 15px; right: 16px; width: 38px; height: 38px; border: 0; border-radius: 50%; color: #475569; background: #f1f5f9; font-size: 25px; line-height: 1; }
+.modal-label { margin-top: 22px; text-align: left; }
+.modal-actions { margin-top: 22px; display: flex; justify-content: space-between; gap: 10px; }
+.name-suggestions { max-height: 140px; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 7px; overflow-y: auto; }
+.name-chip { padding: 7px 10px; border: 1px solid var(--blue-200); border-radius: 999px; color: var(--blue-700); background: var(--blue-50); font-size: 13px; font-weight: 800; }
+.cloud-modal { width: min(1050px, calc(100% - 30px)); }
+.cloud-focus-card { min-height: min(720px, calc(100vh - 60px)); display: flex; flex-direction: column; }
+.word-cloud-large { min-height: 420px; gap: 12px 20px; padding: 28px; }
+.cloud-summary { margin: 10px 0 0; text-align: center; color: var(--muted); font-weight: 700; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 100;
+  padding: 11px 17px;
+  color: #fff;
+  background: #172554;
+  border-radius: 999px;
+  box-shadow: 0 12px 30px rgba(15,23,42,.25);
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 15px);
+  transition: .2s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.spinner { width: 44px; height: 44px; border: 4px solid var(--blue-100); border-top-color: var(--blue-600); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.admin-help { margin-top: 18px; padding: 13px; text-align: left; color: #7f1d1d; background: #fff1f2; border-radius: 12px; font-size: 13px; line-height: 1.6; }
+.error-card pre { margin-top: 18px; padding: 14px; max-height: 260px; overflow: auto; text-align: left; white-space: pre-wrap; color: #991b1b; background: #fff1f2; border-radius: 12px; }
+
+@media (max-width: 1100px) {
+  .bingo-grid, .cloud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .topbar { align-items: flex-start; padding: 12px 14px; }
+  .brand-wrap .eyebrow { display: none; }
+  .brand-wrap h1 { font-size: 16px; }
+  .brand-mark { width: 38px; height: 38px; border-radius: 12px; }
+  .top-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .top-actions .btn { min-height: 38px; padding: 8px 11px; font-size: 12px; }
+  main { padding: 20px 12px 45px; }
+  .hero-row { align-items: stretch; flex-direction: column; }
+  .progress-card { min-width: 0; width: 100%; }
+  .bingo-grid { gap: 8px; }
+  .bingo-cell { min-height: 145px; padding: 14px 12px; border-radius: 15px; }
+  .cell-prompt { font-size: 13px; }
+  .metric-grid, .cloud-grid { gap: 9px; }
+  .cloud-card { min-height: 245px; padding: 14px; }
+  .dashboard-toolbar { align-items: flex-start; flex-direction: column; }
+  .modal-actions { flex-direction: column-reverse; }
+  .modal-actions .btn { width: 100%; }
+}
+@media (max-width: 480px) {
+  .bingo-grid, .cloud-grid { grid-template-columns: 1fr; }
+  .bingo-cell { min-height: 132px; }
+  .metric-grid { grid-template-columns: 1fr 1fr; }
+  .metric-card { min-height: 104px; padding: 15px; }
+  .metric-card strong { font-size: 21px; }
+  .bottom-actions { align-items: stretch; flex-direction: column; }
+  .bottom-actions .btn { width: 100%; }
+}
+
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-mark" aria-hidden="true">B</div>
+        <div>
+          <p class="eyebrow">REAL-TIME NETWORKING</p>
+          <h1 id="app-title">방학 이야기 빙고</h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="participant-link-btn" class="btn btn-ghost hidden" type="button">참가자 링크 복사</button>
+        <button id="fullscreen-btn" class="btn btn-ghost hidden" type="button">전체 화면</button>
+        <a id="mode-link" class="btn btn-secondary" href="?view=dashboard">교사용 대시보드</a>
+      </div>
+    </header>
+
+    <main>
+      <section id="loading-view" class="center-panel">
+        <div class="spinner" aria-label="불러오는 중"></div>
+        <p>Firebase에 연결하고 있습니다.</p>
+      </section>
+
+      <section id="setup-view" class="center-panel hidden">
+        <div class="intro-card">
+          <span class="status-pill">아이스브레이킹 활동</span>
+          <h2>서로 만나고, 이름을 모아<br />빙고를 완성해 보세요.</h2>
+          <p class="muted">각 문항에 해당하는 친구를 찾아 이름을 입력하면 선생님 화면에 실시간으로 집계됩니다.</p>
+
+          <form id="setup-form" class="stack-form">
+            <label>
+              <span>우리 반을 선택하세요</span>
+              <div id="class-select-grid" class="class-select-grid">
+                <button type="button" class="btn btn-secondary class-select-btn" data-class="2-1반">2-1반</button>
+                <button type="button" class="btn btn-secondary class-select-btn" data-class="2-2반">2-2반</button>
+                <button type="button" class="btn btn-secondary class-select-btn" data-class="2-3반">2-3반</button>
+                <button type="button" class="btn btn-secondary class-select-btn" data-class="2-4반">2-4반</button>
+                <button type="button" class="btn btn-secondary class-select-btn" data-class="2-5반">2-5반</button>
+              </div>
+            </label>
+            <label>
+              <span>반 코드</span>
+              <input id="event-id-input" name="eventId" type="text" maxlength="40" autocomplete="off" readonly placeholder="위에서 반을 선택하세요" required />
+            </label>
+            <label>
+              <span>내 이름</span>
+              <input id="my-name-input" name="name" type="text" maxlength="20" autocomplete="name" placeholder="예: 김은서" required />
+            </label>
+            <button class="btn btn-primary btn-large" type="submit">빙고 시작하기</button>
+          </form>
+          <p class="privacy-note">입력한 이름은 같은 반 친구들과 선생님 대시보드에 표시됩니다.</p>
+        </div>
+      </section>
+
+      <section id="bingo-view" class="content-view hidden">
+        <div class="hero-row">
+          <div>
+            <p class="eyebrow">PARTICIPANT BOARD</p>
+            <h2><span id="participant-name-label"></span>의 빙고판</h2>
+            <p id="event-code-label" class="muted"></p>
+          </div>
+          <div class="progress-card">
+            <div>
+              <span class="progress-label">응답</span>
+              <strong id="answer-count">0/16</strong>
+            </div>
+            <div>
+              <span class="progress-label">완성 빙고</span>
+              <strong id="bingo-count">0줄</strong>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="progress-bar" class="progress-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="bingo-grid" class="bingo-grid" aria-label="네트워킹 빙고판"></div>
+
+        <div class="bottom-actions">
+          <button id="change-name-btn" class="btn btn-secondary" type="button">내 이름 수정</button>
+          <button id="reset-local-btn" class="btn btn-danger-ghost" type="button">내 응답 전체 삭제</button>
+        </div>
+      </section>
+
+      <section id="dashboard-login-view" class="center-panel hidden">
+        <div class="intro-card dashboard-login-card">
+          <span class="status-pill">교사용 화면</span>
+          <h2>실시간 워드클라우드 대시보드</h2>
+          <p class="muted">관리자로 등록된 Google 계정으로 로그인하세요.</p>
+          <button id="google-login-btn" class="btn btn-primary btn-large" type="button">Google 계정으로 로그인</button>
+          <div id="admin-help" class="admin-help hidden"></div>
+        </div>
+      </section>
+
+      <section id="dashboard-view" class="content-view dashboard hidden">
+        <div class="hero-row dashboard-hero">
+          <div>
+            <p class="eyebrow">LIVE DASHBOARD</p>
+            <h2>문항별 실시간 워드클라우드</h2>
+            <p id="dashboard-event-label" class="muted"></p>
+          </div>
+          <div class="dashboard-buttons">
+            <button id="export-csv-btn" class="btn btn-secondary" type="button">CSV 다운로드</button>
+            <button id="logout-btn" class="btn btn-ghost" type="button">로그아웃</button>
+          </div>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric-card">
+            <span>참여 인원</span>
+            <strong id="metric-participants">0명</strong>
+          </article>
+          <article class="metric-card">
+            <span>전체 응답</span>
+            <strong id="metric-responses">0개</strong>
+          </article>
+          <article class="metric-card">
+            <span>빙고 완성자</span>
+            <strong id="metric-completers">0명</strong>
+          </article>
+          <article class="metric-card">
+            <span>가장 많이 등장한 이름</span>
+            <strong id="metric-top-name">아직 없음</strong>
+          </article>
+        </div>
+
+        <div class="dashboard-toolbar">
+          <p><span class="live-dot"></span>응답이 저장되면 자동으로 갱신됩니다.</p>
+          <label class="toggle-label">
+            <input id="show-count-toggle" type="checkbox" checked />
+            <span>이름별 응답 수 표시</span>
+          </label>
+        </div>
+
+        <div id="cloud-grid" class="cloud-grid"></div>
+      </section>
+
+      <section id="error-view" class="center-panel hidden">
+        <div class="intro-card error-card">
+          <span class="status-pill status-error">연결 오류</span>
+          <h2>Firebase 설정을 확인해 주세요.</h2>
+          <pre id="error-message"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="answer-dialog" class="modal">
+    <form id="answer-form" method="dialog" class="modal-card">
+      <button class="modal-close" value="cancel" aria-label="닫기" type="submit">×</button>
+      <p id="dialog-number" class="eyebrow"></p>
+      <h3 id="dialog-prompt"></h3>
+      <p class="muted">이 문항에 해당하는 친구의 이름을 입력하세요.</p>
+      <label class="modal-label">
+        <span>친구 이름</span>
+        <input id="target-name-input" type="text" maxlength="20" list="participant-names" autocomplete="off" placeholder="이름을 입력하거나 선택" />
+      </label>
+      <datalist id="participant-names"></datalist>
+      <div id="name-suggestions" class="name-suggestions"></div>
+      <div class="modal-actions">
+        <button id="clear-answer-btn" class="btn btn-danger-ghost" type="button">이 칸 비우기</button>
+        <button id="save-answer-btn" class="btn btn-primary" type="button">저장하기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="cloud-dialog" class="modal cloud-modal">
+    <div class="modal-card cloud-focus-card">
+      <button id="cloud-close-btn" class="modal-close" aria-label="닫기" type="button">×</button>
+      <p id="cloud-dialog-number" class="eyebrow"></p>
+      <h3 id="cloud-dialog-title"></h3>
+      <div id="cloud-dialog-body" class="word-cloud word-cloud-large"></div>
+      <p id="cloud-dialog-summary" class="cloud-summary"></p>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  browserLocalPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInAnonymously,
+  signInWithPopup,
+  signOut
+} from "https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where
+} from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
+// Firebase Console > 프로젝트 설정 > 내 앱 > SDK 설정 및 구성에서 복사해 넣으세요.
+// 아래 값은 예시이므로 반드시 본인의 Firebase 프로젝트 값으로 교체해야 합니다.
+const firebaseConfig = {
+  apiKey: "AIzaSyAwAd7GZNZ3xznT_TlvCm2pM_klH6PtusI",
+  authDomain: "ai-bingo-caa0f.firebaseapp.com",
+  projectId: "ai-bingo-caa0f",
+  storageBucket: "ai-bingo-caa0f.firebasestorage.app",
+  messagingSenderId: "465888282730",
+  appId: "1:465888282730:web:10353d875335f619126213"
+};
+// 참가자 주소에 event 파라미터가 없을 때 사용할 기본 반 코드입니다.
+const VALID_CLASS_CODES = ["2-1반", "2-2반", "2-3반", "2-4반", "2-5반"];
+
+function resolveInitialEventId(params) {
+  const fromUrl = sanitizeEventId(params.get("event") || "");
+  if (VALID_CLASS_CODES.includes(fromUrl)) return fromUrl;
+  const stored = sanitizeEventId(localStorage.getItem("teacherBingoEvent") || "");
+  if (VALID_CLASS_CODES.includes(stored)) return stored;
+  return "";
+}
+
+// 화면에 표시할 빙고 제목입니다.
+const EVENT_TITLE = "방학 이야기 빙고";
+
+
+const PROMPTS = [
+  "방학동안 바다나 계곡에 발을 담가 본 친구는",
+  "방학동안 개학이 기다려졌던 친구는",
+  "방학동안 늦잠 자서 아침밥을 거른 친구는",
+  "방학동안 워터파크(수영장)을 다녀온 친구는",
+  "방학동안 가장 보고 싶었던 친구는",
+  "방학동안 도서관에 가 본 친구는",
+  "방학동안 우연히 길에서 마주친 우리반 친구는",
+  "방학동안 수박을 먹었던 친구는",
+  "방학동안 아이스크림을 3개 이상 먹어본 친구는",
+  "방학동안 할머니 할아버지 댁에 놀러갔던 친구는",
+  "방학동안 텐트에서 자 본(캠핑 해 본) 친구는",
+  "방학동안 책을 5권 이상 읽은 친구는",
+  "방학동안 부모님과 함께 요리를 해 본 친구는",
+  "방학동안 모기에 물린 친구는",
+  "방학동안 운동(줄넘기 등)을 20분 이상 해 본 친구는",
+  "방학동안 영화를 본 친구는"
+].map((text, index) => ({ id: `prompt-${String(index + 1).padStart(2, "0")}`, text, index }));
+
+const BINGO_LINES = [
+  [0,1,2,3], [4,5,6,7], [8,9,10,11], [12,13,14,15],
+  [0,4,8,12], [1,5,9,13], [2,6,10,14], [3,7,11,15],
+  [0,5,10,15], [3,6,9,12]
+];
+
+const dom = {
+  appTitle: document.querySelector("#app-title"),
+  loadingView: document.querySelector("#loading-view"),
+  setupView: document.querySelector("#setup-view"),
+  bingoView: document.querySelector("#bingo-view"),
+  dashboardLoginView: document.querySelector("#dashboard-login-view"),
+  dashboardView: document.querySelector("#dashboard-view"),
+  errorView: document.querySelector("#error-view"),
+  errorMessage: document.querySelector("#error-message"),
+  setupForm: document.querySelector("#setup-form"),
+  eventIdInput: document.querySelector("#event-id-input"),
+  classSelectGrid: document.querySelector("#class-select-grid"),
+  myNameInput: document.querySelector("#my-name-input"),
+  participantNameLabel: document.querySelector("#participant-name-label"),
+  eventCodeLabel: document.querySelector("#event-code-label"),
+  bingoGrid: document.querySelector("#bingo-grid"),
+  answerCount: document.querySelector("#answer-count"),
+  bingoCount: document.querySelector("#bingo-count"),
+  progressBar: document.querySelector("#progress-bar"),
+  changeNameBtn: document.querySelector("#change-name-btn"),
+  resetLocalBtn: document.querySelector("#reset-local-btn"),
+  modeLink: document.querySelector("#mode-link"),
+  participantLinkBtn: document.querySelector("#participant-link-btn"),
+  fullscreenBtn: document.querySelector("#fullscreen-btn"),
+  googleLoginBtn: document.querySelector("#google-login-btn"),
+  adminHelp: document.querySelector("#admin-help"),
+  dashboardEventLabel: document.querySelector("#dashboard-event-label"),
+  metricParticipants: document.querySelector("#metric-participants"),
+  metricResponses: document.querySelector("#metric-responses"),
+  metricCompleters: document.querySelector("#metric-completers"),
+  metricTopName: document.querySelector("#metric-top-name"),
+  showCountToggle: document.querySelector("#show-count-toggle"),
+  cloudGrid: document.querySelector("#cloud-grid"),
+  exportCsvBtn: document.querySelector("#export-csv-btn"),
+  logoutBtn: document.querySelector("#logout-btn"),
+  answerDialog: document.querySelector("#answer-dialog"),
+  answerForm: document.querySelector("#answer-form"),
+  dialogNumber: document.querySelector("#dialog-number"),
+  dialogPrompt: document.querySelector("#dialog-prompt"),
+  targetNameInput: document.querySelector("#target-name-input"),
+  participantNames: document.querySelector("#participant-names"),
+  nameSuggestions: document.querySelector("#name-suggestions"),
+  clearAnswerBtn: document.querySelector("#clear-answer-btn"),
+  saveAnswerBtn: document.querySelector("#save-answer-btn"),
+  cloudDialog: document.querySelector("#cloud-dialog"),
+  cloudCloseBtn: document.querySelector("#cloud-close-btn"),
+  cloudDialogNumber: document.querySelector("#cloud-dialog-number"),
+  cloudDialogTitle: document.querySelector("#cloud-dialog-title"),
+  cloudDialogBody: document.querySelector("#cloud-dialog-body"),
+  cloudDialogSummary: document.querySelector("#cloud-dialog-summary"),
+  toast: document.querySelector("#toast")
+};
+
+const params = new URLSearchParams(location.search);
+const isDashboard = params.get("view") === "dashboard";
+let eventId = resolveInitialEventId(params);
+
+let app;
+let auth;
+let db;
+let currentUser = null;
+let currentName = "";
+let selectedPrompt = null;
+let participantList = [];
+let ownResponses = new Map();
+let dashboardParticipants = [];
+let dashboardResponses = [];
+let unsubscribeParticipants = null;
+let unsubscribeResponses = null;
+let toastTimer = null;
+
+bootstrap();
+
+async function bootstrap() {
+  try {
+    validateFirebaseConfig();
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    await setPersistence(auth, browserLocalPersistence);
+
+    dom.appTitle.textContent = EVENT_TITLE;
+    dom.eventIdInput.value = eventId;
+    configureModeLinks();
+    bindEvents();
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (isDashboard) {
+        await handleDashboardAuth(user);
+      } else {
+        await handleParticipantAuth(user);
+      }
+    });
+  } catch (error) {
+    showFatalError(error);
+  }
+}
+
+function validateFirebaseConfig() {
+  const missing = Object.entries(firebaseConfig)
+    .filter(([, value]) => !value || String(value).includes("YOUR_"))
+    .map(([key]) => key);
+  if (missing.length) {
+    throw new Error(`public/firebase-config.js의 다음 값을 Firebase 프로젝트 정보로 바꿔 주세요: ${missing.join(", ")}`);
+  }
+}
+
+function configureModeLinks() {
+  if (isDashboard) {
+    dom.modeLink.textContent = "참가자 화면";
+    dom.modeLink.href = buildUrl({ view: null, event: eventId });
+    dom.participantLinkBtn.classList.remove("hidden");
+    dom.fullscreenBtn.classList.remove("hidden");
+  } else {
+    dom.modeLink.textContent = "교사용 대시보드";
+    dom.modeLink.href = buildUrl({ view: "dashboard", event: eventId });
+  }
+}
+
+function bindEvents() {
+  dom.setupForm.addEventListener("submit", saveParticipantProfile);
+  dom.changeNameBtn.addEventListener("click", () => {
+    dom.myNameInput.value = currentName;
+    showOnly("setupView");
+  });
+  dom.resetLocalBtn.addEventListener("click", deleteAllOwnResponses);
+  dom.saveAnswerBtn.addEventListener("click", saveAnswer);
+  dom.clearAnswerBtn.addEventListener("click", clearSelectedAnswer);
+  dom.answerDialog.addEventListener("close", () => { selectedPrompt = null; });
+  dom.targetNameInput.addEventListener("input", renderNameSuggestions);
+  dom.googleLoginBtn.addEventListener("click", loginAsAdmin);
+  dom.logoutBtn.addEventListener("click", async () => { await signOut(auth); location.reload(); });
+  dom.participantLinkBtn.addEventListener("click", copyParticipantLink);
+  dom.fullscreenBtn.addEventListener("click", toggleFullscreen);
+  dom.exportCsvBtn.addEventListener("click", exportCsv);
+  dom.showCountToggle.addEventListener("change", renderDashboard);
+  dom.cloudCloseBtn.addEventListener("click", () => dom.cloudDialog.close());
+  dom.classSelectGrid.addEventListener("click", (event) => {
+    const button = event.target.closest(".class-select-btn");
+    if (!button) return;
+    dom.eventIdInput.value = button.dataset.class;
+    markSelectedClassButton(button.dataset.class);
+  });
+}
+
+function markSelectedClassButton(classCode) {
+  dom.classSelectGrid.querySelectorAll(".class-select-btn").forEach((button) => {
+    button.classList.toggle("selected", button.dataset.class === classCode);
+  });
+}
+
+async function handleParticipantAuth(user) {
+  if (!user) {
+    await signInAnonymously(auth);
+    return;
+  }
+
+  if (!user.isAnonymous) {
+    // 관리자 Google 계정으로 참가자 화면에 들어온 경우에도 참여 가능하지만,
+    // 기존 관리자 세션을 유지하도록 별도 익명 로그인을 만들지 않습니다.
+  }
+
+  currentName = localStorage.getItem(profileKey(eventId)) || "";
+  dom.eventIdInput.value = eventId;
+  dom.myNameInput.value = currentName;
+  markSelectedClassButton(eventId);
+
+  if (!currentName) {
+    showOnly("setupView");
+    return;
+  }
+
+  await upsertParticipant(currentName);
+  startParticipantListeners();
+  showOnly("bingoView");
+}
+
+async function saveParticipantProfile(event) {
+  event.preventDefault();
+  const nextEventId = sanitizeEventId(dom.eventIdInput.value);
+  const nextName = cleanName(dom.myNameInput.value);
+
+  if (!nextEventId) {
+    showToast("반 코드를 입력해 주세요.");
+    return;
+  }
+  if (nextName.length < 2) {
+    showToast("이름을 두 글자 이상 입력해 주세요.");
+    return;
+  }
+
+  const eventChanged = eventId !== nextEventId;
+  eventId = nextEventId;
+  currentName = nextName;
+  localStorage.setItem("teacherBingoEvent", eventId);
+  localStorage.setItem(profileKey(eventId), currentName);
+  params.set("event", eventId);
+  params.delete("view");
+  history.replaceState({}, "", `${location.pathname}?${params.toString()}`);
+  configureModeLinks();
+
+  if (eventChanged) {
+    stopListeners();
+    ownResponses.clear();
+  }
+
+  await upsertParticipant(currentName);
+  startParticipantListeners();
+  showOnly("bingoView");
+  showToast("참여 정보가 저장되었습니다.");
+}
+
+async function upsertParticipant(name) {
+  const ref = doc(db, "events", eventId, "participants", currentUser.uid);
+  const existing = await getDoc(ref);
+  const payload = {
+    name,
+    nameNormalized: normalizeName(name),
+    updatedAt: serverTimestamp()
+  };
+  if (!existing.exists()) payload.createdAt = serverTimestamp();
+  await setDoc(ref, payload, { merge: true });
+}
+
+function startParticipantListeners() {
+  stopListeners();
+
+  const participantsRef = collection(db, "events", eventId, "participants");
+  unsubscribeParticipants = onSnapshot(participantsRef, (snapshot) => {
+    participantList = snapshot.docs
+      .map((item) => ({ uid: item.id, ...item.data() }))
+      .filter((item) => item.name)
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    renderParticipantOptions();
+  }, showFatalError);
+
+  const responsesQuery = query(
+    collection(db, "events", eventId, "responses"),
+    where("respondentUid", "==", currentUser.uid)
+  );
+  unsubscribeResponses = onSnapshot(responsesQuery, (snapshot) => {
+    ownResponses = new Map(snapshot.docs.map((item) => [item.data().promptId, { id: item.id, ...item.data() }]));
+    renderBingo();
+  }, showFatalError);
+
+  dom.participantNameLabel.textContent = currentName;
+  dom.eventCodeLabel.textContent = `반 코드: ${eventId}`;
+  renderBingo();
+}
+
+function renderBingo() {
+  dom.bingoGrid.innerHTML = "";
+  PROMPTS.forEach((prompt) => {
+    const answer = ownResponses.get(prompt.id);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `bingo-cell${answer?.targetName ? " complete" : ""}`;
+    button.setAttribute("aria-label", `${prompt.index + 1}번 ${prompt.text}`);
+    button.innerHTML = `
+      <span class="cell-number">${prompt.index + 1}</span>
+      <p class="cell-prompt">${escapeHtml(prompt.text)}</p>
+      <span class="cell-answer ${answer?.targetName ? "" : "empty"}">
+        ${answer?.targetName ? `✓ ${escapeHtml(answer.targetName)}` : "+ 이름 입력하기"}
+      </span>
+    `;
+    button.addEventListener("click", () => openAnswerDialog(prompt));
+    dom.bingoGrid.appendChild(button);
+  });
+
+  const completedIndexes = PROMPTS.map((prompt, index) => ownResponses.get(prompt.id)?.targetName ? index : null)
+    .filter((value) => value !== null);
+  const completedSet = new Set(completedIndexes);
+  const bingoLines = BINGO_LINES.filter((line) => line.every((index) => completedSet.has(index))).length;
+  const count = completedSet.size;
+
+  dom.answerCount.textContent = `${count}/${PROMPTS.length}`;
+  dom.bingoCount.textContent = `${bingoLines}줄`;
+  dom.progressBar.style.width = `${Math.round((count / PROMPTS.length) * 100)}%`;
+}
+
+function openAnswerDialog(prompt) {
+  selectedPrompt = prompt;
+  const answer = ownResponses.get(prompt.id);
+  dom.dialogNumber.textContent = `BINGO ${prompt.index + 1}`;
+  dom.dialogPrompt.textContent = prompt.text;
+  dom.targetNameInput.value = answer?.targetName || "";
+  dom.clearAnswerBtn.disabled = !answer;
+  renderNameSuggestions();
+  dom.answerDialog.showModal();
+  window.setTimeout(() => dom.targetNameInput.focus(), 60);
+}
+
+function renderParticipantOptions() {
+  const ownNormalized = normalizeName(currentName);
+  const unique = uniqueNames(participantList.map((item) => item.name))
+    .filter((name) => normalizeName(name) !== ownNormalized);
+
+  dom.participantNames.innerHTML = unique.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  renderNameSuggestions();
+}
+
+function renderNameSuggestions() {
+  const keyword = normalizeName(dom.targetNameInput.value);
+  const ownNormalized = normalizeName(currentName);
+  const names = uniqueNames(participantList.map((item) => item.name))
+    .filter((name) => normalizeName(name) !== ownNormalized)
+    .filter((name) => !keyword || normalizeName(name).includes(keyword))
+    .slice(0, 16);
+
+  dom.nameSuggestions.innerHTML = "";
+  names.forEach((name) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "name-chip";
+    chip.textContent = name;
+    chip.addEventListener("click", () => {
+      dom.targetNameInput.value = name;
+      dom.targetNameInput.focus();
+    });
+    dom.nameSuggestions.appendChild(chip);
+  });
+}
+
+async function saveAnswer() {
+  if (!selectedPrompt) return;
+  const targetName = cleanName(dom.targetNameInput.value);
+  if (targetName.length < 2) {
+    showToast("친구 이름을 두 글자 이상 입력해 주세요.");
+    return;
+  }
+  if (normalizeName(targetName) === normalizeName(currentName)) {
+    showToast("자기 자신이 아닌 다른 친구의 이름을 입력해 주세요.");
+    return;
+  }
+
+  const responseId = `${currentUser.uid}_${selectedPrompt.id}`;
+  const responseRef = doc(db, "events", eventId, "responses", responseId);
+  const existing = ownResponses.get(selectedPrompt.id);
+  const payload = {
+    respondentUid: currentUser.uid,
+    respondentName: currentName,
+    promptId: selectedPrompt.id,
+    promptIndex: selectedPrompt.index,
+    promptText: selectedPrompt.text,
+    targetName,
+    targetNameNormalized: normalizeName(targetName),
+    updatedAt: serverTimestamp()
+  };
+  if (!existing) payload.createdAt = serverTimestamp();
+
+  dom.saveAnswerBtn.disabled = true;
+  try {
+    await setDoc(responseRef, payload, { merge: true });
+    dom.answerDialog.close();
+    showToast("이름을 저장했습니다.");
+  } catch (error) {
+    showToast(`저장하지 못했습니다: ${error.message}`);
+  } finally {
+    dom.saveAnswerBtn.disabled = false;
+  }
+}
+
+async function clearSelectedAnswer() {
+  if (!selectedPrompt) return;
+  const response = ownResponses.get(selectedPrompt.id);
+  if (!response) return;
+  await deleteDoc(doc(db, "events", eventId, "responses", response.id));
+  dom.answerDialog.close();
+  showToast("해당 칸을 비웠습니다.");
+}
+
+async function deleteAllOwnResponses() {
+  if (!ownResponses.size) {
+    showToast("삭제할 응답이 없습니다.");
+    return;
+  }
+  if (!confirm("내가 입력한 16개 문항의 응답을 모두 삭제할까요?")) return;
+  const tasks = [...ownResponses.values()].map((response) =>
+    deleteDoc(doc(db, "events", eventId, "responses", response.id))
+  );
+  await Promise.all(tasks);
+  showToast("내 응답을 모두 삭제했습니다.");
+}
+
+async function handleDashboardAuth(user) {
+  if (!user || user.isAnonymous) {
+    showOnly("dashboardLoginView");
+    return;
+  }
+
+  try {
+    const adminRef = doc(db, "admins", user.email);
+    const adminDoc = await getDoc(adminRef);
+    if (!adminDoc.exists()) {
+      dom.adminHelp.classList.remove("hidden");
+      dom.adminHelp.innerHTML = `
+        <strong>관리자 등록이 필요합니다.</strong><br />
+        Firestore에서 <code>admins/${escapeHtml(user.email)}</code> 문서를 만든 뒤 새로고침하세요.<br />
+        현재 로그인: ${escapeHtml(user.email)}
+      `;
+      showOnly("dashboardLoginView");
+      return;
+    }
+
+    dom.adminHelp.classList.add("hidden");
+    startDashboardListeners();
+    showOnly("dashboardView");
+  } catch (error) {
+    dom.adminHelp.classList.remove("hidden");
+    dom.adminHelp.innerHTML = `관리자 권한을 확인하지 못했습니다.<br />${escapeHtml(error.message)}`;
+    showOnly("dashboardLoginView");
+  }
+}
+
+async function loginAsAdmin() {
+  dom.googleLoginBtn.disabled = true;
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    showToast(`로그인하지 못했습니다: ${error.message}`);
+  } finally {
+    dom.googleLoginBtn.disabled = false;
+  }
+}
+
+function startDashboardListeners() {
+  stopListeners();
+  dom.dashboardEventLabel.textContent = `반 코드: ${eventId}`;
+
+  unsubscribeParticipants = onSnapshot(
+    collection(db, "events", eventId, "participants"),
+    (snapshot) => {
+      dashboardParticipants = snapshot.docs.map((item) => ({ uid: item.id, ...item.data() }));
+      renderDashboard();
+    },
+    showFatalError
+  );
+
+  unsubscribeResponses = onSnapshot(
+    collection(db, "events", eventId, "responses"),
+    (snapshot) => {
+      dashboardResponses = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      renderDashboard();
+    },
+    showFatalError
+  );
+}
+
+function renderDashboard() {
+  const byPrompt = groupResponsesByPrompt(dashboardResponses);
+  const respondentMap = new Map();
+  const overallNames = new Map();
+
+  dashboardResponses.forEach((response) => {
+    if (!respondentMap.has(response.respondentUid)) respondentMap.set(response.respondentUid, new Set());
+    respondentMap.get(response.respondentUid).add(response.promptId);
+    const key = response.targetNameNormalized || normalizeName(response.targetName);
+    if (!key) return;
+    const item = overallNames.get(key) || { name: response.targetName, count: 0 };
+    item.count += 1;
+    item.name = response.targetName || item.name;
+    overallNames.set(key, item);
+  });
+
+  const completers = [...respondentMap.values()].filter((set) => {
+    const indexes = new Set([...set].map((id) => PROMPTS.find((prompt) => prompt.id === id)?.index).filter(Number.isInteger));
+    return BINGO_LINES.some((line) => line.every((index) => indexes.has(index)));
+  }).length;
+
+  const topName = [...overallNames.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko"))[0];
+  dom.metricParticipants.textContent = `${dashboardParticipants.length}명`;
+  dom.metricResponses.textContent = `${dashboardResponses.length}개`;
+  dom.metricCompleters.textContent = `${completers}명`;
+  dom.metricTopName.textContent = topName ? `${topName.name} ${topName.count}회` : "아직 없음";
+
+  dom.cloudGrid.innerHTML = "";
+  PROMPTS.forEach((prompt) => {
+    const names = byPrompt.get(prompt.id) || [];
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "cloud-card";
+    card.innerHTML = `
+      <div class="cloud-card-header">
+        <span class="cloud-card-number">${prompt.index + 1}</span>
+        <h3>${escapeHtml(prompt.text)}</h3>
+      </div>
+      <div class="word-cloud">${wordCloudHtml(names, false)}</div>
+      <div class="cloud-footer">
+        <span>응답 ${names.reduce((sum, item) => sum + item.count, 0)}개</span>
+        <span>이름 ${names.length}명</span>
+      </div>
+    `;
+    card.addEventListener("click", () => openCloudDialog(prompt, names));
+    dom.cloudGrid.appendChild(card);
+  });
+}
+
+function groupResponsesByPrompt(responses) {
+  const promptMaps = new Map();
+  responses.forEach((response) => {
+    if (!response.promptId || !response.targetName) return;
+    if (!promptMaps.has(response.promptId)) promptMaps.set(response.promptId, new Map());
+    const map = promptMaps.get(response.promptId);
+    const key = response.targetNameNormalized || normalizeName(response.targetName);
+    const item = map.get(key) || { name: response.targetName, count: 0 };
+    item.name = response.targetName;
+    item.count += 1;
+    map.set(key, item);
+  });
+
+  const result = new Map();
+  promptMaps.forEach((map, promptId) => {
+    result.set(promptId, [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko")));
+  });
+  return result;
+}
+
+function wordCloudHtml(names, large) {
+  if (!names.length) return `<span class="cloud-empty">아직 입력된 이름이 없습니다.</span>`;
+  const max = Math.max(...names.map((item) => item.count));
+  const minSize = large ? 27 : 14;
+  const maxSize = large ? 76 : 34;
+
+  return names.map((item, index) => {
+    const ratio = max === 1 ? .45 : (item.count - 1) / (max - 1);
+    const fontSize = Math.round(minSize + ratio * (maxSize - minSize));
+    const rotationValues = large ? [-5, 0, 3, 0, 6, -3] : [-3, 0, 2, 0, 3, -2];
+    const rotation = rotationValues[index % rotationValues.length];
+    const countText = dom.showCountToggle.checked ? `<span class="cloud-count">${item.count}</span>` : "";
+    return `<span class="cloud-word" style="font-size:${fontSize}px;--rotation:${rotation}deg">${escapeHtml(item.name)}${countText}</span>`;
+  }).join("");
+}
+
+function openCloudDialog(prompt, names) {
+  dom.cloudDialogNumber.textContent = `BINGO ${prompt.index + 1}`;
+  dom.cloudDialogTitle.textContent = prompt.text;
+  dom.cloudDialogBody.innerHTML = wordCloudHtml(names, true);
+  const total = names.reduce((sum, item) => sum + item.count, 0);
+  dom.cloudDialogSummary.textContent = names.length ? `총 ${total}개 응답 · ${names.length}명의 이름` : "응답을 기다리고 있습니다.";
+  dom.cloudDialog.showModal();
+}
+
+async function copyParticipantLink() {
+  const url = new URL(location.href);
+  url.searchParams.delete("view");
+  url.searchParams.set("event", eventId);
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    showToast("참가자 링크를 복사했습니다.");
+  } catch {
+    prompt("아래 주소를 복사하세요.", url.toString());
+  }
+}
+
+async function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    await document.documentElement.requestFullscreen();
+  } else {
+    await document.exitFullscreen();
+  }
+}
+
+function exportCsv() {
+  if (!dashboardResponses.length) {
+    showToast("내보낼 응답이 없습니다.");
+    return;
+  }
+  const header = ["문항 번호", "문항", "응답자", "입력한 이름"];
+  const rows = dashboardResponses
+    .sort((a, b) => (a.promptIndex ?? 999) - (b.promptIndex ?? 999))
+    .map((response) => [
+      Number(response.promptIndex) + 1,
+      response.promptText || "",
+      response.respondentName || "",
+      response.targetName || ""
+    ]);
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `teacher-bingo-${eventId}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+function showOnly(key) {
+  ["loadingView", "setupView", "bingoView", "dashboardLoginView", "dashboardView", "errorView"]
+    .forEach((item) => dom[item].classList.toggle("hidden", item !== key));
+}
+
+function showFatalError(error) {
+  console.error(error);
+  stopListeners();
+  dom.errorMessage.textContent = error?.stack || error?.message || String(error);
+  showOnly("errorView");
+}
+
+function stopListeners() {
+  if (unsubscribeParticipants) unsubscribeParticipants();
+  if (unsubscribeResponses) unsubscribeResponses();
+  unsubscribeParticipants = null;
+  unsubscribeResponses = null;
+}
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  dom.toast.textContent = message;
+  dom.toast.classList.add("show");
+  toastTimer = setTimeout(() => dom.toast.classList.remove("show"), 2300);
+}
+
+function buildUrl({ view, event }) {
+  const url = new URL(location.href);
+  if (view) url.searchParams.set("view", view); else url.searchParams.delete("view");
+  if (event) url.searchParams.set("event", event); else url.searchParams.delete("event");
+  return `${url.pathname}?${url.searchParams.toString()}`;
+}
+
+function profileKey(id) { return `teacherBingoName:${id}`; }
+function sanitizeEventId(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9가-힣_-]/g, "")
+    .slice(0, 40);
+}
+function cleanName(value) { return String(value || "").trim().replace(/\s+/g, " ").slice(0, 20); }
+function normalizeName(value) { return cleanName(value).replace(/\s/g, "").toLocaleLowerCase("ko-KR"); }
+function uniqueNames(names) {
+  const map = new Map();
+  names.forEach((name) => {
+    const cleaned = cleanName(name);
+    const key = normalizeName(cleaned);
+    if (key && !map.has(key)) map.set(key, cleaned);
+  });
+  return [...map.values()].sort((a, b) => a.localeCompare(b, "ko"));
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>'"]/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
+  })[char]);
+}
+
+  </script>
+</body>
+</html>
